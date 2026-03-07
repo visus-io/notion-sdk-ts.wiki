@@ -92,7 +92,7 @@ richText.equation('\\sum_{i=1}^{n} i').build();
 
 ## Block Builder
 
-Factory functions for all 31 block types. Returns plain objects ready for `blocks.children.append()` or `pages.create()`.
+Factory functions for all 32 block types. Returns plain objects ready for `blocks.children.append()` or `pages.create()`.
 
 ### Text Blocks
 
@@ -130,6 +130,12 @@ block.quote('A wise saying');
 block.callout('Heads up!', {
   icon: { type: 'emoji', emoji: '⚠️' },
   color: 'yellow_background',
+});
+
+// Transcription
+block.transcription('This is a transcription of audio content');
+block.transcription('Transcription text', {
+  children: [block.paragraph('Additional notes')],
 });
 ```
 
