@@ -33,7 +33,7 @@ npm install @visus-io/notion-sdk-ts
 ### Getting Started
 
 - **[Getting Started](Getting-Started)** - Installation, quick start examples, and basic configuration
-- **[Migration Guide](Migration-Guide)** - Migrating to API version 2025-09-03
+- **[Migration Guide](Migration-Guide)** - Migrating to API version 2026-03-11
 - **[Common Use Cases](Common-Use-Cases)** - Practical examples and workflows
 
 ### Core Concepts

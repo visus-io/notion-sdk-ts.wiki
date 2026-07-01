@@ -36,6 +36,7 @@ import type {
   NotionColor,
   NotionIcon,
   NotionCover,
+  BlockPosition,
 
   // Pagination
   PaginatedList,
@@ -180,6 +181,7 @@ type BlockType =
   | 'link_preview'
   | 'synced_block'
   | 'equation'
+  | 'meeting_notes'
   | 'unsupported';
 ```
 
@@ -380,7 +382,7 @@ async function fetchAndValidatePage(pageId: string) {
   const response = await fetch(`https://api.notion.com/v1/pages/${pageId}`, {
     headers: {
       Authorization: `Bearer ${process.env.NOTION_TOKEN}`,
-      'Notion-Version': '2025-09-03',
+      'Notion-Version': '2026-03-11',
     },
   });
 

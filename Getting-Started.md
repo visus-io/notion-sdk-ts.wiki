@@ -35,7 +35,7 @@ console.log(page.url);
 
 ### 3. Create a Page in a Database
 
-With the new 2025-09-03 API version, you need to get the data source ID first:
+With the 2026-03-11 API version, you need to get the data source ID first:
 
 ```typescript
 import { prop, parent } from '@visus-io/notion-sdk-ts';
@@ -118,16 +118,14 @@ const notion = new Notion({
 
 ### API Version
 
-The SDK defaults to the latest API version (`2025-09-03`). If you need the old version:
+The SDK targets Notion API version `2026-03-11`. This is fixed — the version cannot be overridden. You can inspect it via the exported constant:
 
 ```typescript
-const notion = new Notion({
-  auth: process.env.NOTION_TOKEN,
-  notionVersion: '2022-06-28', // Old version
-});
+import { NOTION_VERSION } from '@visus-io/notion-sdk-ts';
+console.log(NOTION_VERSION); // '2026-03-11'
 ```
 
-**Note:** We recommend migrating to `2025-09-03`. See the [Migration Guide](Migration-Guide) for details.
+See the [Migration Guide](Migration-Guide) for upgrading from previous SDK versions.
 
 ### Timeout Configuration
 
@@ -233,7 +231,7 @@ try {
 - **[Helpers](Helpers)** - Deep dive into helper functions
 - **[Models](Models)** - Understanding model objects
 - **[API Reference](API-Reference)** - Complete endpoint documentation
-- **[Migration Guide](Migration-Guide)** - Upgrading to API version 2025-09-03
+- **[Migration Guide](Migration-Guide)** - Upgrading to API version 2026-03-11
 
 ---
 

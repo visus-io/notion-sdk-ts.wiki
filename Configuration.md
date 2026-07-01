@@ -67,29 +67,24 @@ const notion = new Notion({
 
 ## API Version
 
-The SDK defaults to the latest Notion API version (`2025-09-03`).
+The SDK targets Notion API version `2026-03-11`. This is a hardcoded constant — the version cannot be overridden via client options. All schemas, request bodies, and helpers are tightly coupled to this version.
 
-### Default (Recommended)
+### Inspecting the Target Version
 
-```typescript
-const notion = new Notion({
-  auth: process.env.NOTION_TOKEN,
-  // Uses 2025-09-03 by default
-});
-```
-
-### Using Old Version
-
-If you need to use the old API version temporarily:
+The target version is exported as a read-only constant:
 
 ```typescript
-const notion = new Notion({
-  auth: process.env.NOTION_TOKEN,
-  notionVersion: '2022-06-28',
-});
+import { NOTION_VERSION } from '@visus-io/notion-sdk-ts';
+
+console.log(NOTION_VERSION); // '2026-03-11'
+
+// Useful for logging or conditional logic
+console.log(`Using Notion API version: ${NOTION_VERSION}`);
 ```
 
-**Note:** The old version has limited support for multi-source databases. See the [Migration Guide](Migration-Guide) for upgrading to `2025-09-03`.
+Every outgoing HTTP request automatically carries `Notion-Version: 2026-03-11` in its headers — no configuration needed.
+
+See the [Migration Guide](Migration-Guide) for upgrading from previous SDK versions.
 
 ---
 
@@ -318,7 +313,6 @@ const notion = new Notion({
   auth: process.env.NOTION_TOKEN!,
 
   // API Configuration
-  notionVersion: '2025-09-03', // Default
   baseUrl: 'https://api.notion.com', // Default
 
   // Timeout Configuration

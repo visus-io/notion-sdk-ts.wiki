@@ -100,7 +100,6 @@ Update page properties, icon, cover, or archive status.
   - `properties` (optional): Property values to update
   - `icon` (optional): New icon
   - `cover` (optional): New cover
-  - `archived` (optional): Archive status
   - `in_trash` (optional): Trash status
   - `locked` (optional): Lock status
   - `erase_content` (optional): Erase page content
@@ -264,7 +263,7 @@ Append child blocks to a block or page.
 - `id` (string): Parent block or page ID
 - `options`:
   - `children` (required, max 100): Array of blocks
-  - `after` (optional): Block ID to insert after
+  - `position` (optional): Where to insert — `{ type: 'after_block', after_block: { id: '...' } }`, `{ type: 'start' }`, or `{ type: 'end' }` (default when omitted)
 
 **Returns:** `Promise<PaginatedList<Block>>`
 
@@ -282,10 +281,16 @@ await notion.blocks.children.append('page-id', {
   ],
 });
 
-// Insert after specific block
+// Insert after a specific block
 await notion.blocks.children.append('page-id', {
   children: [block.paragraph('Inserted text')],
-  after: 'existing-block-id',
+  position: { type: 'after_block', after_block: { id: 'existing-block-id' } },
+});
+
+// Insert at the start
+await notion.blocks.children.append('page-id', {
+  children: [block.paragraph('Prepended text')],
+  position: { type: 'start' },
 });
 ```
 
@@ -428,7 +433,7 @@ await notion.databases.update('database-id', {
 });
 ```
 
-**Note:** To update database properties in API version 2025-09-03, use the [Data Sources API](#data-sources-api).
+**Note:** To update database properties, use the [Data Sources API](#data-sources-api).
 
 ### `databases.archive(id)` / `databases.restore(id)`
 
@@ -447,7 +452,7 @@ await notion.databases.restore('database-id');
 
 ## Data Sources API
 
-Interact with database data sources (API version 2025-09-03).
+Interact with database data sources.
 
 ### `dataSources.retrieve(id, options?)`
 

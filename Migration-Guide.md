@@ -1,4 +1,140 @@
-# Migration Guide: API Version 2025-09-03
+# Migration Guide
+
+---
+
+## Migration Guide: API Version 2026-03-11
+
+**The SDK now targets Notion API version `2026-03-11`** (previously `2025-09-03`). This version introduces breaking changes to the trash/archive semantics, block children append API, and a block type rename. The ability to override the API version has also been removed.
+
+Reference: [Notion Upgrade Guide — 2026-03-11](https://developers.notion.com/guides/get-started/upgrade-guide-2026-03-11)
+
+### What Changed
+
+#### 1. `archived` → `in_trash`
+
+The `archived` field is renamed to `in_trash` across all API response payloads and request bodies for pages, blocks, databases, and data sources. The model getter is renamed accordingly (`archived` → `inTrash`).
+
+```typescript
+// OLD (2025-09-03)
+const page = await notion.pages.retrieve('page-id');
+console.log(page.archived); // boolean
+
+await notion.pages.update('page-id', { archived: true });
+
+// NEW (2026-03-11)
+const page = await notion.pages.retrieve('page-id');
+console.log(page.inTrash); // boolean
+
+await notion.pages.update('page-id', { in_trash: true });
+```
+
+The convenience methods `archive()` and `restore()` still work and their signatures have not changed:
+
+```typescript
+await notion.pages.archive('page-id');   // sets in_trash: true
+await notion.pages.restore('page-id');   // sets in_trash: false
+```
+
+The same applies to `blocks`, `databases`, and `dataSources`.
+
+#### 2. `after` → `position` object (Append Block Children)
+
+The flat `after` string parameter on `blocks.children.append()` is replaced by a structured `position` union:
+
+| Old | New |
+|-----|-----|
+| `after: 'block-id'` | `position: { type: 'after_block', after_block: { id: 'block-id' } }` |
+| _(omitted — appends to end)_ | `position: { type: 'end' }` or omit `position` |
+| _(not available)_ | `position: { type: 'start' }` |
+
+```typescript
+// OLD (2025-09-03)
+await notion.blocks.children.append('page-id', {
+  children: [block.paragraph('New content')],
+  after: 'existing-block-id',
+});
+
+// NEW (2026-03-11)
+await notion.blocks.children.append('page-id', {
+  children: [block.paragraph('New content')],
+  position: { type: 'after_block', after_block: { id: 'existing-block-id' } },
+});
+
+// Insert at the start
+await notion.blocks.children.append('page-id', {
+  children: [block.paragraph('Prepended content')],
+  position: { type: 'start' },
+});
+
+// Insert at the end (default — omitting position still works)
+await notion.blocks.children.append('page-id', {
+  children: [block.paragraph('Appended content')],
+});
+```
+
+The `BlockPosition` type is exported from the package:
+
+```typescript
+import type { BlockPosition } from '@visus-io/notion-sdk-ts';
+```
+
+#### 3. `transcription` → `meeting_notes` block type
+
+The `transcription` block type is renamed to `meeting_notes`.
+
+```typescript
+// OLD (2025-09-03)
+import { block } from '@visus-io/notion-sdk-ts';
+block.transcription({ /* ... */ });
+// → { type: 'transcription', transcription: { ... } }
+
+// NEW (2026-03-11)
+block.meetingNotes({ /* ... */ });
+// → { type: 'meeting_notes', meeting_notes: { ... } }
+```
+
+If you are reading block objects from the API and branching on `block.type`, update the string literal:
+
+```typescript
+// OLD
+if (block.type === 'transcription') { ... }
+
+// NEW
+if (block.type === 'meeting_notes') { ... }
+```
+
+#### 4. `notionVersion` option removed; `NOTION_VERSION` constant added
+
+The `notionVersion` option on `NotionClientOptions` has been removed. Passing it is now a compile-time error.
+
+Instead, the target API version is exported as a read-only constant:
+
+```typescript
+// OLD (2025-09-03) — no longer valid
+const notion = new Notion({
+  auth: process.env.NOTION_TOKEN,
+  notionVersion: '2022-06-28', // ← compile error in 3.x
+});
+
+// NEW (2026-03-11)
+import { NOTION_VERSION } from '@visus-io/notion-sdk-ts';
+console.log(NOTION_VERSION); // '2026-03-11'
+
+const notion = new Notion({ auth: process.env.NOTION_TOKEN }); // version is fixed
+```
+
+### Migration Checklist (2025-09-03 → 2026-03-11)
+
+- [ ] Replace `page.archived` / `block.archived` / `db.archived` / `ds.archived` getter reads with `.inTrash`
+- [ ] Replace `{ archived: true/false }` in `update()` option objects with `{ in_trash: true/false }`
+- [ ] Replace `after: 'id'` in `blocks.children.append()` with `position: { type: 'after_block', after_block: { id: 'id' } }`
+- [ ] Replace `block.transcription(...)` helper calls with `block.meetingNotes(...)`
+- [ ] Replace `if (block.type === 'transcription')` checks with `'meeting_notes'`
+- [ ] Remove `notionVersion` from `NotionClientOptions` if present — replace with the `NOTION_VERSION` constant if you need to inspect the version
+
+---
+
+## Migration Guide: API Version 2025-09-03
 
 **This SDK now defaults to Notion API version `2025-09-03`** (previously `2022-06-28`). This version introduces breaking changes to support multi-source databases.
 
@@ -205,16 +341,7 @@ Use this checklist to migrate your code:
 
 ## Reverting to Old Version
 
-If you need to stay on the old API version temporarily:
-
-```typescript
-const notion = new Notion({
-  auth: process.env.NOTION_TOKEN,
-  notionVersion: '2022-06-28', // Use old version
-});
-```
-
-**Warning:** The old version may not work correctly with databases that have multiple data sources. We strongly recommend migrating to `2025-09-03` as soon as possible.
+Version overrides are no longer supported as of SDK v3.x. The SDK is tightly coupled to a single Notion API version — see [the 2026-03-11 migration section](#migration-guide-api-version-2026-03-11) for details. If you need the old API v2022-06-28 behaviour you must pin your package to `@visus-io/notion-sdk-ts@1.x`.
 
 ## Common Migration Patterns
 
@@ -329,7 +456,8 @@ async function createTask(databaseId: string, title: string) {
 
 For complete details about the API changes, see:
 
-- [Official Notion API Upgrade Guide](https://developers.notion.com/guides/get-started/upgrade-guide-2025-09-03)
+- [Official Notion API Upgrade Guide (2026-03-11)](https://developers.notion.com/guides/get-started/upgrade-guide-2026-03-11)
+- [Official Notion API Upgrade Guide (2025-09-03)](https://developers.notion.com/guides/get-started/upgrade-guide-2025-09-03)
 - [Notion API Changelog](https://developers.notion.com/page/changelog)
 
 ## Need Help?
