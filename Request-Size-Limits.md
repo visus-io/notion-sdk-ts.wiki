@@ -46,7 +46,6 @@ console.log(LIMITS.PHONE_NUMBER); // 200
 console.log(LIMITS.EQUATION_EXPRESSION); // 1000
 console.log(LIMITS.ARRAY_ELEMENTS); // 100
 console.log(LIMITS.COMMENT_ATTACHMENTS); // 3
-console.log(LIMITS.FILTER_PROPERTIES); // 100
 ```
 
 ---

@@ -172,7 +172,20 @@ src/
 ├── helpers/
 │   ├── richText.helpers.ts
 │   └── richText.helpers.test.ts # Tests for richText helper
+├── api/
+│   ├── pages.api.ts
+│   ├── pages.api.test.ts             # Unit tests (mocked fetch)
+│   └── pages.api.integration.test.ts # Integration tests (MSW-mocked HTTP)
+└── testUtils/
+    ├── fixtures.ts       # Builders for realistic Notion API response shapes
+    ├── mswServer.ts       # Shared MSW server instance + fixed test base URLs/token
+    └── mswLifecycle.ts    # `useMswServer()` wires MSW into a test file's lifecycle hooks
 ```
+
+API modules that hit the network also have an `*.api.integration.test.ts` file alongside the
+regular `*.api.test.ts` unit tests. Integration tests use [MSW](https://mswjs.io/) to intercept
+requests at the network level (via `useMswServer()`), exercising `NotionClient` end-to-end
+(headers, retries, query/body construction) instead of mocking `fetch` directly.
 
 ### Running Tests
 

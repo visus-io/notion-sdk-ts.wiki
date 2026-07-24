@@ -144,7 +144,7 @@ async function analyzePageStructure(pageId: string): Promise<void> {
 
 ## Supported Block Types
 
-The SDK supports all 31 Notion block types with full type safety:
+The SDK supports all 33 Notion block types with full type safety:
 
 ### Block Type Union
 

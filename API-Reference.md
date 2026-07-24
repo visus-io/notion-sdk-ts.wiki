@@ -487,6 +487,9 @@ Query a data source with filters and sorts.
   - `sorts` (array): Sort parameters
   - `start_cursor` (string): Pagination cursor
   - `page_size` (number, max 100): Results per page
+  - `filter_properties` (string[], max 100): Specific property IDs to retrieve
+  - `is_archived` (boolean): Return only archived pages (`true`) or only non-archived pages (`false`, default)
+  - `in_trash` (boolean, deprecated): Alias for `is_archived`; use `is_archived` instead. If both are set, `is_archived` wins
 
 **Returns:** `Promise<PaginatedList<Page | DataSource>>`
 
@@ -496,6 +499,7 @@ Query a data source with filters and sorts.
 const results = await notion.dataSources.query('data-source-id', {
   result_type: 'page',
   filter: filter.status('Status').equals('Active'),
+  is_archived: false,
 });
 ```
 

@@ -79,7 +79,7 @@ if (page.properties.Status?.type === 'status') {
 
 ## Block
 
-The `Block` model represents any Notion block (31 types supported).
+The `Block` model represents any Notion block (33 types supported).
 
 ### Properties
 
