@@ -7,6 +7,7 @@ Handle paginated API responses efficiently with built-in pagination helpers.
 - [Understanding Pagination](#understanding-pagination)
 - [Paginated List Structure](#paginated-list-structure)
 - [Pagination Helpers](#pagination-helpers)
+- [Working Around the 10,000-Result Query Cap](#working-around-the-10000-result-query-cap)
 - [Paginated Endpoints](#paginated-endpoints)
 - [Advanced Patterns](#advanced-patterns)
 
@@ -202,6 +203,71 @@ console.log(`API calls made: ${pageCount}`);
 
 ---
 
+## Working Around the 10,000-Result Query Cap
+
+Data source, view, and meeting-notes queries cap at **10,000 results**. When a query hits the cap, the response's `has_more` is still `false` — following `next_cursor`/`has_more` alone with `paginate()`/`paginateIterator()` will **silently truncate** the result set instead of erroring.
+
+### Detecting the cap
+
+The API signals the cap via a `request_status` field on the paginated response:
+
+```typescript
+interface RequestStatus {
+  type: 'incomplete';
+  incomplete_reason: 'query_result_limit_reached';
+}
+```
+
+`dataSources.query()`, `views.queries.create()`/`.get()`, and `blocks.meetingNotes.query()` all surface this as `request_status` (or `requestStatus`, camelCased on the view/meeting-notes result types). Check it explicitly if you're rolling your own pagination loop against one of these endpoints — `has_more`/`next_cursor` won't tell you the cap was hit.
+
+### `iterateAllDataSourceRows()` / `collectAllDataSourceRows()`
+
+These helpers work around the cap for data source queries by chaining `created_time`-windowed queries: when a window is capped, a new query is started scoped to `created_time >= <last row's createdTime>`, de-duplicating by `id` across the window boundary.
+
+**Requirements:**
+
+- The underlying query **must** be sorted by `created_time` ascending.
+- `T` must have `id: string` and `createdTime: Date` (true of every model returned by `dataSources.query()`).
+- Throws if an entire window's rows were all already-seen duplicates — this means more rows share the exact same `created_time` than fit in a single window, so the `created_time >=` filter can't disambiguate further and no forward progress is possible.
+
+```typescript
+import { collectAllDataSourceRows, filter } from '@visus-io/notion-sdk-ts';
+
+const baseFilter = filter.status('Status').equals('Active');
+
+const rows = await collectAllDataSourceRows((cursor, createdTimeCursor) =>
+  notion.dataSources.query(dataSourceId, {
+    start_cursor: cursor,
+    sorts: [{ timestamp: 'created_time', direction: 'ascending' }],
+    filter: createdTimeCursor
+      ? filter.and(baseFilter, filter.createdTime().onOrAfter(createdTimeCursor))
+      : baseFilter,
+  }),
+);
+```
+
+`iterateAllDataSourceRows()` is the memory-efficient, `for await...of` counterpart — same windowing behavior, one row at a time:
+
+```typescript
+import { iterateAllDataSourceRows } from '@visus-io/notion-sdk-ts';
+
+for await (const row of iterateAllDataSourceRows((cursor, createdTimeCursor) =>
+  notion.dataSources.query(dataSourceId, {
+    start_cursor: cursor,
+    sorts: [{ timestamp: 'created_time', direction: 'ascending' }],
+    filter: createdTimeCursor ? filter.createdTime().onOrAfter(createdTimeCursor) : undefined,
+  }),
+)) {
+  console.log(row.id);
+}
+```
+
+### Other endpoints subject to the same cap
+
+[`views.queries.create()`](API-Reference#viewsqueries-sub-resource) and [`blocks.meetingNotes.query()`](API-Reference#blocksmeetingnotesqueryoptions) can hit the same 10,000-result cap. They don't have dedicated windowing helpers (view queries also expire ~15 minutes after creation, and meeting-notes queries only support `limit` up to 50 with no cursor at all) — check their `requestStatus` field and narrow the query (e.g. by date range) if you suspect truncation.
+
+---
+
 ## Paginated Endpoints
 
 These endpoints support pagination:
@@ -214,6 +280,8 @@ These endpoints support pagination:
 | `dataSources.query()`    | `paginate((c) => notion.dataSources.query('id', { start_cursor: c }))`    |
 | `search.query()`         | `paginate((c) => notion.search.query({ start_cursor: c }))`               |
 | `users.list()`           | `paginate((c) => notion.users.list({ start_cursor: c }))`                 |
+
+> **Note:** `dataSources.query()` (and `views.queries.create()`/`blocks.meetingNotes.query()`) cap at 10,000 results — `paginate()`/`paginateIterator()` alone will silently truncate past that cap. See [Working Around the 10,000-Result Query Cap](#working-around-the-10000-result-query-cap).
 
 ---
 

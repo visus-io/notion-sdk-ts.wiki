@@ -29,6 +29,9 @@ import type {
   NotionComment,
   NotionFileUpload,
   NotionRichText,
+  NotionAsyncTask,
+  NotionCustomEmoji,
+  NotionView,
 
   // Supporting types
   NotionParent,
@@ -117,6 +120,9 @@ import type {
   Comment,
   FileUpload,
   RichText,
+  AsyncTask,
+  CustomEmoji,
+  View,
 } from '@visus-io/notion-sdk-ts';
 ```
 
@@ -144,7 +150,7 @@ async function analyzePageStructure(pageId: string): Promise<void> {
 
 ## Supported Block Types
 
-The SDK supports all 33 Notion block types with full type safety:
+The SDK supports all 35 Notion block types with full type safety:
 
 ### Block Type Union
 
@@ -154,6 +160,7 @@ type BlockType =
   | 'heading_1'
   | 'heading_2'
   | 'heading_3'
+  | 'heading_4'
   | 'bulleted_list_item'
   | 'numbered_list_item'
   | 'to_do'
@@ -173,6 +180,7 @@ type BlockType =
   | 'child_page'
   | 'column_list'
   | 'column'
+  | 'tab'
   | 'divider'
   | 'table_of_contents'
   | 'breadcrumb'

@@ -102,9 +102,12 @@ error.isNotFound(); // 404 - Resource not found
 error.isUnauthorized(); // 401 - Invalid token or missing permissions
 error.isValidationError(); // 400 - Invalid request data
 error.isRateLimited(); // 429 - Rate limit exceeded
-error.isServerError(); // 5xx - Notion server error
+error.isServiceOverloaded(); // 529 - Notion is overloaded
+error.isServerError(); // 5xx - Notion server error (includes 529)
 error.isRetryable(); // Rate limited OR server error
 ```
+
+**Retry behavior:** Rate-limited (429) responses are retried only when `retryOnRateLimit` is enabled (see [Configuration](Configuration)). Service-overload (529) responses are **always** retried, regardless of `retryOnRateLimit` — the API recommends always retrying them.
 
 ### Example
 
@@ -366,22 +369,23 @@ async function bulkUpdatePages(pageIds: string[]) {
 
 Complete list of Notion API error codes:
 
-| Code                              | Status | Description                                 |
-| --------------------------------- | ------ | ------------------------------------------- |
-| `invalid_json`                    | 400    | Request body is not valid JSON              |
-| `invalid_request_url`             | 400    | Invalid request URL                         |
-| `invalid_request`                 | 400    | Request is invalid                          |
-| `validation_error`                | 400    | Validation failed on request parameters     |
-| `missing_version`                 | 400    | Notion-Version header missing               |
-| `unauthorized`                    | 401    | Invalid token or insufficient permissions   |
-| `restricted_resource`             | 403    | Forbidden access to resource                |
-| `object_not_found`                | 404    | Resource not found                          |
-| `conflict_error`                  | 409    | Conflict with existing resource state       |
-| `rate_limited`                    | 429    | Too many requests (auto-retried by default) |
-| `internal_server_error`           | 500    | Notion internal error                       |
-| `service_unavailable`             | 503    | Service temporarily unavailable             |
-| `database_connection_unavailable` | 503    | Database connection error                   |
-| `gateway_timeout`                 | 504    | Gateway timeout                             |
+| Code                              | Status | Description                                                  |
+| --------------------------------- | ------ | ------------------------------------------------------------ |
+| `invalid_json`                    | 400    | Request body is not valid JSON                               |
+| `invalid_request_url`             | 400    | Invalid request URL                                          |
+| `invalid_request`                 | 400    | Request is invalid                                           |
+| `validation_error`                | 400    | Validation failed on request parameters                      |
+| `missing_version`                 | 400    | Notion-Version header missing                                |
+| `unauthorized`                    | 401    | Invalid token or insufficient permissions                    |
+| `restricted_resource`             | 403    | Forbidden access to resource                                 |
+| `object_not_found`                | 404    | Resource not found                                           |
+| `conflict_error`                  | 409    | Conflict with existing resource state                        |
+| `rate_limited`                    | 429    | Too many requests (retried if `retryOnRateLimit` is enabled) |
+| `internal_server_error`           | 500    | Notion internal error                                        |
+| `service_unavailable`             | 503    | Service temporarily unavailable                              |
+| `database_connection_unavailable` | 503    | Database connection error                                    |
+| `gateway_timeout`                 | 504    | Gateway timeout                                              |
+| `service_overload`                | 529    | Notion is overloaded (always auto-retried)                   |
 
 ### Common Error Scenarios
 

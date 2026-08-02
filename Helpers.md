@@ -10,6 +10,7 @@ The SDK provides namespace objects that eliminate the verbose JSON the Notion AP
 - [Filters](#filters)
 - [Sorting](#sorting)
 - [Parent, Icon, Cover & File](#parent-icon-cover--file)
+- [Webhooks](#webhooks)
 
 ---
 
@@ -92,7 +93,7 @@ richText.equation('\\sum_{i=1}^{n} i').build();
 
 ## Block Builder
 
-Factory functions for all 32 block types. Returns plain objects ready for `blocks.children.append()` or `pages.create()`.
+Factory functions for 32 of Notion's 35 block types. Returns plain objects ready for `blocks.children.append()` or `pages.create()`. (`child_database`, `child_page`, and `unsupported` are created via the [Databases](API-Reference#databases-api)/[Pages](API-Reference#pages-api) APIs or are read-only — there's no dedicated `block.*` factory for them.)
 
 ### Text Blocks
 
@@ -105,6 +106,7 @@ import { block, richText } from '@visus-io/notion-sdk-ts';
 block.heading1('Title');
 block.heading2('Subtitle');
 block.heading3('Section');
+block.heading4('Detail');
 
 // Toggleable headings
 block.heading2('Subtitle', { isToggleable: true });
@@ -132,12 +134,14 @@ block.callout('Heads up!', {
   color: 'yellow_background',
 });
 
-// Transcription
-block.transcription('This is a transcription of audio content');
-block.transcription('Transcription text', {
-  children: [block.paragraph('Additional notes')],
+// Template
+block.template('Section template');
+block.template('Template with content', {
+  children: [block.paragraph('Default content')],
 });
 ```
+
+> **Meeting notes are server-managed, not client-constructed.** Notion's AI meeting notes feature populates a `meeting_notes` block's title, status, and child block IDs (summary/notes/transcript) itself — a client can't hand-construct that shape. `block.meetingNotes()` (the renamed successor to the old `block.transcription()`, see the [Migration Guide](Migration-Guide)) is kept only to avoid an abrupt removal from the helper surface and is now itself `@deprecated`; do not use it for new code. To read meeting notes, use [`blocks.meetingNotes.query()`](API-Reference#blocksmeetingnotesqueryoptions) or [`pages.getMarkdown({ include_transcript: true })`](API-Reference#pagesgetmarkdownpageid-options).
 
 ### Code & Math
 
@@ -223,6 +227,16 @@ block.columnList([
   [block.paragraph('Column 2')],
   [block.paragraph('Column 3')],
 ]);
+
+// Tabs — only paragraph blocks may be direct children of a tab block; each tab
+// is modeled as one paragraph, whose rich text is the label and whose
+// `children` hold the tab's content.
+import { icon } from '@visus-io/notion-sdk-ts';
+
+block.tab([
+  { label: 'Overview', children: [block.paragraph('Intro text')] },
+  { label: 'Details', icon: icon.emoji('📋'), children: [block.paragraph('More info')] },
+]);
 ```
 
 ### Synced Blocks
@@ -235,16 +249,6 @@ block.syncedBlock({
 
 // Reference to synced block
 block.syncedBlock({ syncedFrom: 'source-block-id' });
-```
-
-### Child Pages and Databases
-
-```typescript
-// Child page reference
-block.childPage('page-id');
-
-// Child database reference
-block.childDatabase('database-id');
 ```
 
 ---
@@ -342,18 +346,39 @@ prop.files([
 prop.files([{ name: 'doc.pdf', url: 'https://example.com/doc.pdf' }]);
 ```
 
-### Clearing Properties
-
-Pass `null` to clear a property value:
+### Verification
 
 ```typescript
+// Mark verified (optionally with a verification date)
+prop.verification('verified');
+prop.verification('verified', { start: '2025-01-15' });
+prop.verification('verified', { start: '2025-01-15', end: '2025-06-15' });
+
+// Mark unverified
+prop.verification('unverified');
+```
+
+### Clearing Properties
+
+Pass `null` to clear a **scalar** property value:
+
+```typescript
+prop.number(null); // Clear number
 prop.select(null); // Clear select
+prop.status(null); // Clear status
 prop.date(null); // Clear date
 prop.url(null); // Clear URL
 prop.email(null); // Clear email
-prop.people(null); // Clear people
-prop.relation(null); // Clear relation
-prop.files(null); // Clear files
+prop.phoneNumber(null); // Clear phone number
+```
+
+**Array-based properties** (`multiSelect`, `relation`, `people`, `files`) don't accept `null` — pass an empty array to clear them instead:
+
+```typescript
+prop.multiSelect([]); // Clear multi-select
+prop.relation([]); // Clear relation
+prop.people([]); // Clear people
+prop.files([]); // Clear files
 ```
 
 ---
@@ -550,7 +575,16 @@ icon.external('https://example.com/icon.png');
 
 // Uploaded file icon
 icon.fileUpload('upload-id');
+
+// Native icon-picker icon (optionally colored)
+icon.native('star circle');
+icon.native('star circle', 'blue');
+
+// Custom workspace emoji (see notion.customEmojis.list())
+icon.customEmoji('custom-emoji-id');
 ```
+
+**Native icon colors:** `'gray'`, `'lightgray'`, `'brown'`, `'yellow'`, `'orange'`, `'green'`, `'blue'`, `'purple'`, `'pink'`, `'red'`
 
 ### Cover Helpers
 
@@ -579,6 +613,34 @@ notionFile.upload('upload-id');
 block.image(notionFile.external('https://example.com/photo.jpg'));
 block.pdf(notionFile.upload('upload-id'));
 ```
+
+---
+
+## Webhooks
+
+Sign and verify Notion webhook payloads. Notion signs webhook requests with HMAC-SHA256, keyed by the subscription's verification token, over the raw JSON request body, sent as an `X-Notion-Signature: sha256=<hex digest>` header.
+
+```typescript
+import { webhook } from '@visus-io/notion-sdk-ts';
+
+// Verify an incoming webhook request
+const isValid = webhook.verifySignature(
+  rawBody,
+  req.headers['x-notion-signature'],
+  verificationToken,
+);
+
+if (!isValid) {
+  return res.status(401).send('Invalid signature');
+}
+
+// Sign a payload yourself, e.g. to generate test signatures
+const signature = webhook.sign({ event: 'page.updated' }, verificationToken);
+```
+
+`verifySignature()` returns `false` for any mismatch or malformed input — it never throws — and uses a constant-time comparison internally.
+
+> **`rawBody` must be the exact raw request body Notion sent** — not `JSON.stringify(parsedBody)`. Re-serializing a parsed object can produce a different byte sequence (key order, whitespace) than what was actually signed, which silently breaks verification. Use your framework's raw-body access (e.g. Express's `express.raw()` / `req.rawBody`), not `req.body` after JSON middleware has already parsed it.
 
 ---
 

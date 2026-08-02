@@ -12,6 +12,9 @@ Complete reference for all API endpoints organized by resource type.
 - [Search API](#search-api)
 - [Users API](#users-api)
 - [File Uploads API](#file-uploads-api)
+- [Async Tasks API](#async-tasks-api)
+- [Custom Emojis API](#custom-emojis-api)
+- [Views API](#views-api)
 
 ---
 
@@ -119,25 +122,75 @@ await notion.pages.update('page-id', {
 });
 ```
 
-### `pages.archive(id)`
+### `pages.getMarkdown(pageId, options?)`
 
-Archive a page.
+Retrieve a page's content as a markdown string.
 
 **Parameters:**
 
-- `id` (string): Page ID
+- `pageId` (string): Page ID
+- `options` (optional):
+  - `include_transcript` (boolean): Include meeting-note transcript content in the output
 
-**Returns:** `Promise<Page>`
+**Returns:** `Promise<PageMarkdown>` — `{ object: 'page_markdown', id, markdown, truncated, unknown_block_ids }`
 
 **Example:**
 
 ```typescript
-await notion.pages.archive('page-id');
+const content = await notion.pages.getMarkdown('page-id');
+console.log(content.markdown);
 ```
 
-### `pages.restore(id)`
+### `pages.updateMarkdown(pageId, options)`
 
-Restore an archived page.
+Update a page's content as markdown. `options` is a discriminated union on `type`:
+
+- `{ type: 'update_content', content_updates, allow_deleting_content?, allow_async? }` — find-and-replace edits. `content_updates` is an array of `{ old_str, new_str, replace_all_matches? }`.
+- `{ type: 'replace_content', new_str, allow_deleting_content?, allow_async? }` — replace the entire page content.
+- `{ type: 'insert_content', content, position?, after?, allow_async? }` — legacy.
+- `{ type: 'replace_content_range', content, content_range, allow_deleting_content?, allow_async? }` — legacy.
+
+When `allow_async: true` and the write is large, the API may return an `async_task` handle instead of completing synchronously — poll it with [`asyncTasks.poll()`](#async-tasks-api).
+
+**Returns:** `Promise<MarkdownContentResponse>` — either a `PageMarkdown` or an `{ object: 'async_task', ... }` handle (discriminated on `object`)
+
+**Example:**
+
+```typescript
+const result = await notion.pages.updateMarkdown('page-id', {
+  type: 'update_content',
+  content_updates: [{ old_str: 'Status: Draft', new_str: 'Status: Published' }],
+  allow_async: true,
+});
+
+if (result.object === 'async_task') {
+  const task = await notion.asyncTasks.poll(result.id);
+  console.log(task.status);
+} else {
+  console.log(result.markdown);
+}
+```
+
+### `pages.move(pageId, parent)`
+
+Move a page to a new parent page or data source.
+
+**Parameters:**
+
+- `pageId` (string): Page ID
+- `parent`: `{ type: 'page_id', page_id }` or `{ type: 'data_source_id', data_source_id }`
+
+**Returns:** `Promise<Page>`
+
+**Example:**
+
+```typescript
+await notion.pages.move('page-id', { type: 'page_id', page_id: 'new-parent-page-id' });
+```
+
+### `pages.trash(id)` / `pages.restore(id)`
+
+Move a page to/from trash.
 
 **Parameters:**
 
@@ -148,8 +201,13 @@ Restore an archived page.
 **Example:**
 
 ```typescript
+await notion.pages.trash('page-id');
 await notion.pages.restore('page-id');
 ```
+
+### `pages.archive(id)`
+
+> **Deprecated:** Use [`pages.trash(id)`](#pagestrashid--pagesrestoreid) instead. Kept as a thin wrapper around `trash()`.
 
 ---
 
@@ -294,6 +352,31 @@ await notion.blocks.children.append('page-id', {
 });
 ```
 
+### `blocks.meetingNotes.query(options?)`
+
+Query meeting-notes blocks across the workspace. No cursor-based pagination — only `limit` (1-50, default 50) and `hasMore`. Subject to the same [10,000-result cap](Pagination#working-around-the-10000-result-query-cap) as data source queries; check `requestStatus` on the result.
+
+**Parameters:**
+
+- `options` (optional):
+  - `filter` (object): `{ operator: 'and' | 'or', filters: { property, filter }[] }` — `property` is one of `'title' | 'attendees' | 'created_time' | 'created_by' | 'last_edited_time' | 'last_edited_by'`
+  - `sort` (array, max 100): `{ property, direction }[]`
+  - `limit` (number, 1-50): Maximum results to return
+
+**Returns:** `Promise<MeetingNotesQueryResult>` — `{ results: Block[], hasMore, requestStatus? }`
+
+**Example:**
+
+```typescript
+const meetingNotes = await notion.blocks.meetingNotes.query({
+  filter: {
+    operator: 'and',
+    filters: [{ property: 'created_time', filter: { on_or_after: '2026-01-01' } }],
+  },
+  limit: 20,
+});
+```
+
 ---
 
 ## Databases API
@@ -417,6 +500,7 @@ Update database title, description, icon, or cover.
   - `icon` (optional): New icon
   - `cover` (optional): New cover
   - `is_inline` (optional): Change inline status
+  - `is_locked` (optional): Lock or unlock the database from editing
   - `parent` (optional): Move database
 
 **Returns:** `Promise<Database>`
@@ -435,18 +519,22 @@ await notion.databases.update('database-id', {
 
 **Note:** To update database properties, use the [Data Sources API](#data-sources-api).
 
-### `databases.archive(id)` / `databases.restore(id)`
+### `databases.trash(id)` / `databases.restore(id)`
 
-Archive or restore a database.
+Move a database to/from trash.
 
 **Returns:** `Promise<Database>`
 
 **Example:**
 
 ```typescript
-await notion.databases.archive('database-id');
+await notion.databases.trash('database-id');
 await notion.databases.restore('database-id');
 ```
+
+### `databases.archive(id)`
+
+> **Deprecated:** Use [`databases.trash(id)`](#databasestrashid--databasesrestoreid) instead. Kept as a thin wrapper around `trash()`.
 
 ---
 
@@ -489,7 +577,7 @@ Query a data source with filters and sorts.
   - `page_size` (number, max 100): Results per page
   - `filter_properties` (string[], max 100): Specific property IDs to retrieve
   - `is_archived` (boolean): Return only archived pages (`true`) or only non-archived pages (`false`, default)
-  - `in_trash` (boolean, deprecated): Alias for `is_archived`; use `is_archived` instead. If both are set, `is_archived` wins
+  - `in_trash` (boolean): **Deprecated.** Use `is_archived` instead. Kept as an alias forwarded into `is_archived`; if both are provided, `is_archived` takes precedence
 
 **Returns:** `Promise<PaginatedList<Page | DataSource>>`
 
@@ -552,22 +640,35 @@ await notion.dataSources.update('data-source-id', {
     'New Field': { number: {} },
     'Updated Field': {
       select: {
-        options: [
-          /* ... */
-        ],
+        options: [/* ... */],
       },
     },
   },
 });
 ```
 
-### `dataSources.archive(id)` / `dataSources.restore(id)`
+### `dataSources.listTemplates(dataSourceId, options?)`
 
-Archive or restore a data source.
+List the templates available for a data source.
+
+**Parameters:**
+
+- `dataSourceId` (string): Data source ID
+- `options` (optional):
+  - `name` (string): Filter templates by name (case-insensitive substring match)
+  - pagination parameters (`start_cursor`, `page_size`)
+
+**Returns:** `Promise<DataSourceTemplateList>` — `{ templates: {id, name, is_default}[], has_more, next_cursor }`
+
+**Example:**
+
+```typescript
+const templates = await notion.dataSources.listTemplates('data-source-id', { name: 'Bug' });
+```
 
 ### `dataSources.trash(id)` / `dataSources.untrash(id)`
 
-Move data source to/from trash.
+Move a data source to/from trash.
 
 **Example:**
 
@@ -575,6 +676,10 @@ Move data source to/from trash.
 await notion.dataSources.trash('data-source-id');
 await notion.dataSources.untrash('data-source-id');
 ```
+
+### `dataSources.archive(id)` / `dataSources.restore(id)`
+
+> **Deprecated:** Use [`dataSources.trash(id)` / `dataSources.untrash(id)`](#datasourcestrashid--datasourcesuntrashid) instead. Kept as thin wrappers.
 
 ---
 
@@ -611,15 +716,16 @@ const allComments = await paginate((cursor) =>
 
 ### `comments.create(options)`
 
-Create a new comment.
+Create a new comment. Exactly one of `rich_text`/`markdown` must be provided.
 
 **Parameters:**
 
-- `parent` (required): Page or block parent
-- `rich_text` (required): Comment text
+- `parent` (optional): Page or block parent — `{ page_id }` or `{ block_id }`
+- `rich_text` (optional, max 100 items): Comment text as a rich text array. Exactly one of `rich_text`/`markdown` required
+- `markdown` (optional): Comment text as a markdown string (inline formatting only). Exactly one of `rich_text`/`markdown` required
 - `discussion_id` (optional): Reply to existing discussion
-- `attachments` (optional, max 3): File attachments
-- `display_name` (optional): Custom display name
+- `attachments` (optional, max 3): File attachments — `{ file_upload_id, type: 'file_upload' }[]`
+- `display_name` (optional): Custom display name — `{ type: 'integration' }`, `{ type: 'user' }`, or `{ type: 'custom', custom: { name } }`
 
 **Returns:** `Promise<Comment>`
 
@@ -632,6 +738,12 @@ import { parent, richText } from '@visus-io/notion-sdk-ts';
 await notion.comments.create({
   parent: parent.page('page-id'),
   rich_text: richText('Looks good!').build(),
+});
+
+// Create comment from a markdown string
+await notion.comments.create({
+  parent: parent.page('page-id'),
+  markdown: 'Looks **good**!',
 });
 
 // Reply to discussion
@@ -647,8 +759,43 @@ await notion.comments.create({
 await notion.comments.create({
   parent: parent.page('page-id'),
   rich_text: richText('Build complete ✓').build(),
-  display_name: 'CI Bot',
+  display_name: { type: 'custom', custom: { name: 'CI Bot' } },
 });
+```
+
+### `comments.update(commentId, options)`
+
+Update an existing comment's content. Exactly one of `rich_text`/`markdown` must be provided.
+
+**Parameters:**
+
+- `commentId` (string): Comment ID
+- `options`:
+  - `rich_text` (optional, max 100 items): New comment text as a rich text array
+  - `markdown` (optional): New comment text as a markdown string
+
+**Returns:** `Promise<Comment>`
+
+**Example:**
+
+```typescript
+await notion.comments.update('comment-id', { markdown: 'Updated comment text' });
+```
+
+### `comments.delete(commentId)`
+
+Delete a comment. A connection can only delete comments it created.
+
+**Parameters:**
+
+- `commentId` (string): Comment ID
+
+**Returns:** `Promise<Comment>`
+
+**Example:**
+
+```typescript
+await notion.comments.delete('comment-id');
 ```
 
 ---
@@ -659,18 +806,18 @@ Search across the workspace.
 
 ### `search.query(options?)`
 
-Search for pages and databases/data sources.
+Search for pages and data sources. As of API version 2025-09-03, search returns `data_source` objects instead of `database` objects.
 
 **Parameters:**
 
 - `options` (optional):
   - `query` (string): Search text
-  - `filter` (object): Filter by object type (`'page'`, `'database'`, `'data_source'`)
+  - `filter` (object): Either `{ property: 'object', value: 'page' | 'data_source', in_trash? }` to filter by object type, or a standalone `{ in_trash: boolean }` to list only trashed content
   - `sort` (object): Sort by `'last_edited_time'` (ascending or descending)
   - `start_cursor` (string): Pagination cursor
   - `page_size` (number, max 100): Results per page
 
-**Returns:** `Promise<PaginatedList<Page | Database | DataSource>>`
+**Returns:** `Promise<PaginatedList<Page | DataSource>>`
 
 **Example:**
 
@@ -685,6 +832,11 @@ const pageResults = await notion.search.query({
 const dsResults = await notion.search.query({
   filter: { property: 'object', value: 'data_source' },
   sort: { direction: 'descending', timestamp: 'last_edited_time' },
+});
+
+// List only trashed content
+const trashedResults = await notion.search.query({
+  filter: { in_trash: true },
 });
 
 // Search everything
@@ -865,6 +1017,188 @@ if (status.isUploaded()) {
 } else if (status.isFailed()) {
   console.error('Upload failed');
 }
+```
+
+---
+
+## Async Tasks API
+
+Poll the status of long-running Notion operations (e.g. an async markdown write).
+
+### `asyncTasks.retrieve(taskId)`
+
+Retrieve the current status of an async task.
+
+**Parameters:**
+
+- `taskId` (string): Task ID
+
+**Returns:** `Promise<AsyncTask>`
+
+**Example:**
+
+```typescript
+const task = await notion.asyncTasks.retrieve('task-id');
+console.log(task.status);
+```
+
+### `asyncTasks.poll(taskId, options?)`
+
+Poll an async task until it reaches a terminal status (`succeeded` or `failed`), sleeping between polls for at least the `poll_after_seconds` value returned in the task body.
+
+**Parameters:**
+
+- `taskId` (string): Task ID
+- `options` (optional):
+  - `timeoutMs` (number, default 300000 / 5 minutes): Maximum time to wait
+
+**Returns:** `Promise<AsyncTask>`
+
+**Throws:** `NotionRequestTimeoutError` if the task doesn't reach a terminal status within `timeoutMs`
+
+**Example:**
+
+```typescript
+const task = await notion.asyncTasks.poll('task-id', { timeoutMs: 60_000 });
+
+if (task.isSucceeded()) {
+  console.log(task.result);
+} else if (task.isFailed()) {
+  console.error(task.error);
+}
+```
+
+---
+
+## Custom Emojis API
+
+List custom emojis available in the workspace.
+
+### `customEmojis.list(options?)`
+
+List the custom emojis available in the workspace (paginated).
+
+**Parameters:**
+
+- `options` (optional):
+  - `name` (string): Filter by exact name match
+  - pagination parameters (`start_cursor`, `page_size`)
+
+**Returns:** `Promise<PaginatedList<CustomEmoji>>`
+
+**Example:**
+
+```typescript
+import { paginate } from '@visus-io/notion-sdk-ts';
+
+const emojis = await notion.customEmojis.list({ name: 'party-parrot' });
+
+// Get all custom emojis
+const allEmojis = await paginate((cursor) => notion.customEmojis.list({ start_cursor: cursor }));
+```
+
+Reference a custom emoji as an icon with the [`icon.customEmoji(id)`](Helpers#icon-helpers) helper.
+
+---
+
+## Views API
+
+Manage how a database/data source's rows are displayed (table, board, calendar, etc.). Requires API version `2025-09-03` or later.
+
+### `views.list(options)`
+
+List the views for a database or data source. Exactly one of `database_id`/`data_source_id` must be provided.
+
+**Parameters:**
+
+- `options`:
+  - `database_id` (optional): List views for this database
+  - `data_source_id` (optional): List views for this data source
+  - pagination parameters (`start_cursor`, `page_size`)
+
+**Returns:** `Promise<PaginatedList<View>>`
+
+**Throws:** `NotionValidationError` if neither or both of `database_id`/`data_source_id` are provided
+
+**Example:**
+
+```typescript
+const views = await notion.views.list({ data_source_id: 'data-source-id' });
+```
+
+### `views.retrieve(viewId)`
+
+Retrieve a view by ID.
+
+**Returns:** `Promise<View>`
+
+### `views.create(options)`
+
+Create a new view. Exactly one of `database_id`/`view_id`/`create_database` must be provided to select the parent context.
+
+**Parameters:**
+
+- `options`:
+  - `data_source_id` (required): The data source the view displays
+  - `name` (required): View name
+  - `type` (required): View layout — `'table' | 'board' | 'list' | 'calendar' | 'timeline' | 'gallery' | 'form' | 'chart' | 'map' | 'dashboard'`
+  - `database_id` (optional): Attach the view to this existing database
+  - `view_id` (optional): Clone the configuration of this existing view
+  - `create_database` (optional, `true`): Create a new database to hold the view
+  - `filter` / `sorts` / `quick_filters` / `configuration` / `position` (optional)
+
+**Returns:** `Promise<View>`
+
+**Throws:** `NotionValidationError` if not exactly one of `database_id`/`view_id`/`create_database` is provided
+
+**Example:**
+
+```typescript
+const view = await notion.views.create({
+  data_source_id: 'data-source-id',
+  database_id: 'database-id',
+  name: 'By Priority',
+  type: 'board',
+  sorts: [{ property: 'Priority', direction: 'descending' }],
+});
+```
+
+### `views.update(viewId, options)`
+
+Update a view's name, filter, sorts, quick filters, or configuration. Passing `null` for `filter`/`sorts`/`quick_filters` clears the existing value.
+
+**Returns:** `Promise<View>`
+
+### `views.delete(viewId)`
+
+Delete a view.
+
+**Returns:** `Promise<ViewDeleteResult>` — Notion's delete-view response only includes `object`/`id`/`parent`/`type`, so this returns that partial shape rather than a full `View` model.
+
+### `views.queries` (sub-resource)
+
+Query a view's rows. Non-standard pagination shape: results include a `totalCount` and `expiresAt`, and expire roughly **15 minutes** after creation — after which `queries.get()` can no longer retrieve them.
+
+- `views.queries.create(viewId, options?)` — create a new query. `options`: `{ filter?, sorts?, ...pagination }`. Returns `Promise<ViewQueryResult>`.
+- `views.queries.get(viewId, queryId)` — retrieve the results of a previously created query. Returns `Promise<ViewQueryResult>`.
+- `views.queries.delete(viewId, queryId)` — delete a view query. Returns `Promise<void>`.
+
+`ViewQueryResult`: `{ id, viewId, expiresAt: Date, totalCount, results: Page[], nextCursor, hasMore, requestStatus? }`. Like `blocks.meetingNotes.query`, view queries can hit the [10,000-result cap](Pagination#working-around-the-10000-result-query-cap) — check `requestStatus`.
+
+**Example:**
+
+```typescript
+const query = await notion.views.queries.create('view-id', {
+  filter: { property: 'Status', status: { equals: 'Done' } },
+});
+
+console.log(`${query.totalCount} matching rows`);
+
+for (const page of query.results) {
+  console.log(page.getTitle());
+}
+
+await notion.views.queries.delete('view-id', query.id);
 ```
 
 ---

@@ -603,7 +603,7 @@ for (const task of newTasks) {
   });
 }
 
-// Example 4: Batch archive completed tasks
+// Example 4: Batch trash completed tasks
 const completedTasks = await paginate((cursor) =>
   notion.databases.query(databaseId, {
     filter: { property: 'Status', status: { equals: 'Done' } },
@@ -611,9 +611,9 @@ const completedTasks = await paginate((cursor) =>
   }),
 );
 
-console.log(`Archiving ${completedTasks.length} completed tasks...`);
+console.log(`Trashing ${completedTasks.length} completed tasks...`);
 for (const task of completedTasks) {
-  await notion.pages.archive(task.id);
+  await notion.pages.trash(task.id);
 }
 ```
 

@@ -11,6 +11,9 @@ All API methods return model instances with typed properties and helper methods.
 - [User](#user)
 - [Comment](#comment)
 - [FileUpload](#fileupload)
+- [AsyncTask](#asynctask)
+- [CustomEmoji](#customemoji)
+- [View](#view)
 - [RichText Utility](#richtext-utility)
 
 ---
@@ -29,13 +32,16 @@ page.url; // Notion URL
 page.publicUrl; // Public URL (if shared)
 page.createdTime; // Date
 page.lastEditedTime; // Date
-page.archived; // boolean
 page.inTrash; // boolean
+page.isArchived; // boolean
+page.isLocked; // boolean
 page.properties; // Record of property values
 page.parent; // Parent reference
 page.icon; // Icon object (if set)
 page.cover; // Cover object (if set)
 ```
+
+> **Note:** There is no `page.archived` getter — use `page.inTrash` to check trash status. `isArchived` is a separate, independent flag (distinct from trash).
 
 ### Methods
 
@@ -63,7 +69,7 @@ const page = await notion.pages.retrieve('page-id');
 console.log(`Title: ${page.getTitle()}`);
 console.log(`URL: ${page.url}`);
 console.log(`Created: ${page.createdTime}`);
-console.log(`Archived: ${page.archived}`);
+console.log(`In trash: ${page.inTrash}`);
 
 if (page.isInDatabase()) {
   console.log('This page is in a database');
@@ -79,7 +85,7 @@ if (page.properties.Status?.type === 'status') {
 
 ## Block
 
-The `Block` model represents any Notion block (33 types supported).
+The `Block` model represents any Notion block (35 block types in the schema; see [Helpers](Helpers#block-builder) for which have a dedicated factory function).
 
 ### Properties
 
@@ -91,7 +97,7 @@ block.type; // 'paragraph' | 'heading_1' | 'heading_2' | ...
 block.hasChildren; // boolean
 block.createdTime; // Date
 block.lastEditedTime; // Date
-block.archived; // boolean
+block.inTrash; // boolean
 ```
 
 ### Methods
@@ -99,8 +105,8 @@ block.archived; // boolean
 ```typescript
 // Type guards
 block.isTextBlock(); // paragraph, heading, list item, etc.
-block.isHeading(); // heading_1, heading_2, heading_3
-block.canHaveChildren(); // toggle, column, synced_block, etc.
+block.isHeading(); // heading_1, heading_2, heading_3, heading_4
+block.canHaveChildren(); // toggle, column, synced_block, tab, table, etc.
 
 // Extract text content
 block.getPlainText(); // Extract all text from the block
@@ -188,9 +194,11 @@ db.icon; // Icon object (if set)
 db.cover; // Cover object (if set)
 db.createdTime; // Date
 db.lastEditedTime; // Date
-db.archived; // boolean
 db.inTrash; // boolean
+db.isLocked; // boolean
 ```
+
+> **Note:** There is no `db.archived` getter — use `db.inTrash` to check trash status.
 
 ### Methods
 
@@ -245,9 +253,10 @@ ds.properties; // Property configurations
 ds.parent; // Parent database reference
 ds.createdTime; // Date
 ds.lastEditedTime; // Date
-ds.archived; // boolean
 ds.inTrash; // boolean
 ```
+
+> **Note:** There is no `ds.archived` getter — use `ds.inTrash` to check trash status.
 
 ### Methods
 
@@ -476,6 +485,128 @@ if (upload.isUploaded()) {
 // Check upload status later
 const status = await notion.fileUploads.retrieve(upload.id);
 console.log(`Current status: ${status.status}`);
+```
+
+---
+
+## AsyncTask
+
+The `AsyncTask` model represents a long-running operation (e.g. an async markdown write) that must be polled until it reaches a terminal status.
+
+### Properties
+
+```typescript
+const task = await notion.asyncTasks.retrieve('task-id');
+
+task.id; // string
+task.status; // 'queued' | 'running' | 'retrying' | 'succeeded' | 'failed'
+task.statusUrl; // URL that can be polled for status
+task.createdTime; // Date
+task.operation; // { surface: 'rest' | 'mcp', name: string }
+task.pollAfterSeconds; // number | undefined — minimum seconds to wait before polling again
+task.result; // unknown — present only when status === 'succeeded'
+task.error; // present only when status === 'failed'
+```
+
+### Methods
+
+```typescript
+task.isSucceeded(); // status === 'succeeded'
+task.isFailed(); // status === 'failed'
+task.isTerminal(); // isSucceeded() || isFailed()
+```
+
+### Example Usage
+
+```typescript
+const task = await notion.asyncTasks.poll('task-id', { timeoutMs: 60_000 });
+
+if (task.isSucceeded()) {
+  console.log(task.result);
+} else if (task.isFailed()) {
+  console.error(task.error);
+}
+```
+
+---
+
+## CustomEmoji
+
+The `CustomEmoji` model represents a custom emoji available in the workspace.
+
+### Properties
+
+```typescript
+const emojis = await notion.customEmojis.list();
+const emoji = emojis.results[0];
+
+emoji.id; // string
+emoji.name; // string
+emoji.url; // string — the emoji's image URL
+```
+
+### Example Usage
+
+```typescript
+const emojis = await notion.customEmojis.list({ name: 'party-parrot' });
+
+for (const emoji of emojis.results) {
+  console.log(`${emoji.name}: ${emoji.url}`);
+}
+```
+
+Reference a custom emoji as an icon with the [`icon.customEmoji(id)`](Helpers#icon-helpers) helper.
+
+---
+
+## View
+
+The `View` model represents how a database/data source's rows are displayed (table, board, calendar, etc.).
+
+### Properties
+
+```typescript
+const view = await notion.views.retrieve('view-id');
+
+view.id; // string
+view.parent; // Parent reference
+view.dataSourceId; // string | null — null for dashboard views
+view.name; // string
+view.type; // 'table' | 'board' | 'list' | 'calendar' | 'timeline' | 'gallery' | 'form' | 'chart' | 'map' | 'dashboard'
+view.filter; // Record<string, unknown> | null | undefined
+view.sorts; // Record<string, unknown>[] | null | undefined
+view.quickFilters; // Record<string, unknown> | null | undefined
+view.configuration; // Per-layout configuration, if any
+view.createdTime; // Date
+view.lastEditedTime; // Date
+view.createdBy; // User reference
+view.lastEditedBy; // User reference
+view.url; // Notion URL
+view.dashboardViewId; // string | undefined — set if this view is a dashboard widget
+```
+
+### Methods
+
+```typescript
+view.isWidgetView(); // true if this view is a widget embedded in a dashboard
+```
+
+### Example Usage
+
+```typescript
+const views = await notion.views.list({ data_source_id: 'data-source-id' });
+
+for (const view of views.results) {
+  console.log(`${view.name} (${view.type})`);
+}
+
+const query = await notion.views.queries.create('view-id', {
+  filter: { property: 'Status', status: { equals: 'Done' } },
+});
+
+for (const page of query.results) {
+  console.log(page.getTitle());
+}
 ```
 
 ---

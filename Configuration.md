@@ -166,6 +166,8 @@ const notion = new Notion({
 });
 ```
 
+> **Note:** `retryOnRateLimit` only gates 429 retries. `529 Service Overload` responses are **always** retried (up to `maxRetries`), regardless of `retryOnRateLimit` — see [`isServiceOverloaded()`](Error-Handling#notionapierror).
+
 ### Custom Max Retries
 
 ```typescript

@@ -28,24 +28,19 @@ console.log(page.inTrash); // boolean
 await notion.pages.update('page-id', { in_trash: true });
 ```
 
-The convenience methods `archive()` and `restore()` still work and their signatures have not changed:
+The convenience methods `archive()` and `restore()` still work with unchanged signatures, but `archive()` is now **deprecated** in favor of `trash()` — see [item 5 below](#5-archive--restore-→-trash--untrash-convenience-methods).
 
-```typescript
-await notion.pages.archive('page-id');   // sets in_trash: true
-await notion.pages.restore('page-id');   // sets in_trash: false
-```
-
-The same applies to `blocks`, `databases`, and `dataSources`.
+The same field rename applies to `blocks`, `databases`, and `dataSources`.
 
 #### 2. `after` → `position` object (Append Block Children)
 
 The flat `after` string parameter on `blocks.children.append()` is replaced by a structured `position` union:
 
-| Old | New |
-|-----|-----|
-| `after: 'block-id'` | `position: { type: 'after_block', after_block: { id: 'block-id' } }` |
-| _(omitted — appends to end)_ | `position: { type: 'end' }` or omit `position` |
-| _(not available)_ | `position: { type: 'start' }` |
+| Old                          | New                                                                  |
+| ---------------------------- | -------------------------------------------------------------------- |
+| `after: 'block-id'`          | `position: { type: 'after_block', after_block: { id: 'block-id' } }` |
+| _(omitted — appends to end)_ | `position: { type: 'end' }` or omit `position`                       |
+| _(not available)_            | `position: { type: 'start' }`                                        |
 
 ```typescript
 // OLD (2025-09-03)
@@ -85,11 +80,11 @@ The `transcription` block type is renamed to `meeting_notes`.
 ```typescript
 // OLD (2025-09-03)
 import { block } from '@visus-io/notion-sdk-ts';
-block.transcription({ /* ... */ });
+block.transcription({/* ... */});
 // → { type: 'transcription', transcription: { ... } }
 
 // NEW (2026-03-11)
-block.meetingNotes({ /* ... */ });
+block.meetingNotes({/* ... */});
 // → { type: 'meeting_notes', meeting_notes: { ... } }
 ```
 
@@ -102,6 +97,8 @@ if (block.type === 'transcription') { ... }
 // NEW
 if (block.type === 'meeting_notes') { ... }
 ```
+
+> **`block.meetingNotes()` is now itself `@deprecated`.** Meeting-notes blocks are server-managed — Notion populates their title, status, and child block IDs (summary/notes/transcript) itself, and a client can't hand-construct that shape. `block.meetingNotes()`'s `rich_text`-based output no longer matches the real `meeting_notes` block shape; it's kept only to avoid an abrupt removal from the helper surface. To read meeting notes, use [`blocks.meetingNotes.query()`](API-Reference#blocksmeetingnotesqueryoptions) or [`pages.getMarkdown({ include_transcript: true })`](API-Reference#pagesgetmarkdownpageid-options) instead of constructing them client-side.
 
 #### 4. `notionVersion` option removed; `NOTION_VERSION` constant added
 
@@ -123,6 +120,26 @@ console.log(NOTION_VERSION); // '2026-03-11'
 const notion = new Notion({ auth: process.env.NOTION_TOKEN }); // version is fixed
 ```
 
+#### 5. `archive`/`restore` → `trash`/`untrash` convenience methods
+
+Across `pages`, `databases`, and `dataSources`, the trash convenience methods have been renamed. `archive()` is now a deprecated thin wrapper around `trash()` in every module. The "un-trash" side differs slightly by module — check which applies:
+
+- **`pages`**: `trash()` (new) / `restore()` (unchanged, not deprecated) / `archive()` (deprecated, wraps `trash()`)
+- **`databases`**: `trash()` (new) / `restore()` (unchanged, not deprecated) / `archive()` (deprecated, wraps `trash()`)
+- **`dataSources`**: `trash()` / `untrash()` (both new) / `archive()` / `restore()` (both deprecated, wrapping `trash()`/`untrash()` respectively)
+
+```typescript
+// OLD (still works, but deprecated)
+await notion.pages.archive('page-id');
+await notion.dataSources.archive('data-source-id');
+await notion.dataSources.restore('data-source-id');
+
+// NEW
+await notion.pages.trash('page-id');
+await notion.dataSources.trash('data-source-id');
+await notion.dataSources.untrash('data-source-id');
+```
+
 ### Migration Checklist (2025-09-03 → 2026-03-11)
 
 - [ ] Replace `page.archived` / `block.archived` / `db.archived` / `ds.archived` getter reads with `.inTrash`
@@ -131,6 +148,8 @@ const notion = new Notion({ auth: process.env.NOTION_TOKEN }); // version is fix
 - [ ] Replace `block.transcription(...)` helper calls with `block.meetingNotes(...)`
 - [ ] Replace `if (block.type === 'transcription')` checks with `'meeting_notes'`
 - [ ] Remove `notionVersion` from `NotionClientOptions` if present — replace with the `NOTION_VERSION` constant if you need to inspect the version
+- [ ] Stop relying on `block.meetingNotes()` to construct meeting-notes content client-side — read it via `blocks.meetingNotes.query()` or `pages.getMarkdown({ include_transcript: true })` instead
+- [ ] Replace `.archive()`/`.restore()` calls on `pages`/`databases`/`dataSources` with `.trash()`/`.untrash()` (`.restore()` stays the same name on `pages`/`databases`)
 
 ---
 
@@ -359,9 +378,7 @@ async function createProjectDatabase(pageId: string) {
       Status: { status: {} },
       Priority: {
         select: {
-          options: [
-            /* ... */
-          ],
+          options: [/* ... */],
         },
       },
     },
@@ -382,9 +399,7 @@ async function createProjectDatabase(pageId: string) {
         Status: { status: {} },
         Priority: {
           select: {
-            options: [
-              /* ... */
-            ],
+            options: [/* ... */],
           },
         },
       },

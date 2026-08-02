@@ -273,9 +273,7 @@ import { NotionValidationError } from '@visus-io/notion-sdk-ts';
 try {
   await notion.pages.create({
     parent: { page_id: 'parent-id' },
-    properties: {
-      /* ... */
-    },
+    properties: {/* ... */},
     children: tooManyBlocks,
   });
 } catch (error) {
@@ -308,9 +306,7 @@ function validateBeforeCreate(text: string, blocks: any[]) {
 // Use before making API calls
 try {
   validateBeforeCreate(myText, myBlocks);
-  await notion.pages.create({
-    /* ... */
-  });
+  await notion.pages.create({/* ... */});
 } catch (error) {
   console.error('Validation failed:', error.message);
 }
