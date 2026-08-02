@@ -1,1 +1,0 @@
-[GitHub](https://github.com/visus-io/notion-sdk-ts) | [npm](https://www.npmjs.com/package/@visus-io/notion-sdk-ts) | [Notion API Docs](https://developers.notion.com/reference/intro) | [Changelog](https://developers.notion.com/page/changelog)
